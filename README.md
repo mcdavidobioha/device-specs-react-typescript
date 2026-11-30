@@ -1,32 +1,44 @@
-# Device Specs — React and TypeScript
+# Phonebase Device Specs — React and TypeScript
 
-A standalone phone catalog and comparison app. Search by model or chipset, filter by brand, and compare up to three phones across nine specifications. Share the page URL to restore the selected devices.
+This is the React frontend for the original [Phonebase PHP project](https://github.com/mcdavidobioha/phonebase-device-specs-php). It keeps the manufacturer → model → full spec sheet flow and uses Phonebase’s existing JSON API. Specs and device photos come from GSMArena through that API.
 
-The catalog contains fictional devices and specifications. It runs entirely in the browser and needs no backend or API key.
-
-| Device catalog | Side-by-side comparison |
+| Manufacturer search and model selection | Full spec sheet |
 | --- | --- |
-| ![Catalog showing search, brand filtering, and six sample phones](docs/screenshots/react-catalog.png) | ![Three phones compared across nine specifications](docs/screenshots/react-comparison.png) |
+| ![Phonebase search with Samsung selected and Galaxy F70 ready to view](docs/screenshots/phonebase-search.png) | ![Galaxy F70 photo, key specs, and grouped specifications](docs/screenshots/phonebase-specifications.png) |
 
 ## Run locally
 
-Requires Node.js 20.19+ on the 20.x line, or Node.js 22.12 or later.
+Start the PHP API in one terminal. It needs PHP with cURL and outbound HTTPS access to GSMArena.
 
 ```sh
+git clone https://github.com/mcdavidobioha/phonebase-device-specs-php.git
+cd phonebase-device-specs-php
+php -S 127.0.0.1:8000 -t .
+```
+
+In a second terminal, start React. Use Node.js 20.19+ on the 20.x line, or 22.12 or later.
+
+```sh
+git clone https://github.com/mcdavidobioha/device-specs-react-typescript.git
+cd device-specs-react-typescript
 npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173), or use the URL Vite prints.
+Open [http://localhost:5173](http://localhost:5173), or the URL printed by Vite. The React app uses `http://127.0.0.1:8000/core/controllers/lib/index.php` by default. The PHP installer is only needed for the legacy web UI.
 
 ## Usage examples
 
-- **Find a phone by chipset:** Enter `Aster X2` in **Search devices** to find the Aster One Pro. Clear the search and select **Meridian** from **Brand** to see the Go and Trek.
-- **Compare two phones:** Clear the search, set **Brand** to **All brands**, then click **Compare** on the Aster One Pro and Luma Studio cards. In the comparison table, look at refresh rate (120 Hz vs. 144 Hz) and battery capacity (4,900 mAh vs. 5,100 mAh). You can add one more phone or use **Clear selection** to start over.
-- **Share a comparison:** Copy the address after selecting your phones. For example, [this local comparison URL](http://localhost:5173/?compare=aster-one-pro%2Cluma-studio#comparison) opens the same two devices side by side while the dev server is running. On a deployed copy, share the URL on that host.
+1. Type **Samsung** in **Phone manufacturer or model**. Choose the autocomplete suggestion or finish typing, then click **Search**.
+2. Pick **Galaxy F70** under **Select Phone Model** and click **View**. Open groups such as **Display** or **Battery** to see the original API’s spec fields.
+3. Open **Share → Copy link**, or try this [local Galaxy F70 spec sheet](http://localhost:5173/?q=samsung_galaxy_f70_5g-15014) while both servers are running. The `?q=` parameter is the same model slug the legacy Phonebase UI uses.
 
 ## Build for deployment
 
-Run `npm run build` to type-check and build the app. Publish `dist/` to a static host, or run `npm run preview` to check the build locally.
+Set `VITE_PHONEBASE_API_URL` to the full URL of your hosted PHP API before building:
 
-The original [Phonebase PHP viewer and JSON API](https://github.com/mcdavidobioha/phonebase-device-specs-php) lives in its own repository.
+```sh
+VITE_PHONEBASE_API_URL=https://phonebase.example.com/core/controllers/lib/index.php npm run build
+```
+
+Serve `dist/` from a static host. The configured API must be reachable from visitors’ browsers and allow CORS. A frontend served over HTTPS needs an HTTPS API endpoint.

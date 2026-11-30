@@ -1,186 +1,216 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { type Device, deviceName, devices, specRows } from './devices';
+import { loadBrands, loadSpec, searchModels, type Model, type SpecSheet } from './phonebase';
 import './styles.css';
 
-const maxDevices = 3;
-const brands = [...new Set(devices.map((device) => device.brand))];
-const deviceIds = new Set(devices.map((device) => device.id));
+const currentSlug = () => new URLSearchParams(window.location.search).get('q') ?? '';
 
-function initialSelection() {
-  const ids = new URLSearchParams(window.location.search).get('compare')?.split(',') ?? [];
-  return [...new Set(ids.filter((id) => deviceIds.has(id)))].slice(0, maxDevices);
+function PhoneSearch({ onView }: { onView: (slug: string) => void }) {
+  const [brands, setBrands] = useState<string[]>([]);
+  const [brandsUnavailable, setBrandsUnavailable] = useState(false);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState<{ query: string } | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [model, setModel] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    const request = new AbortController();
+    loadBrands(request.signal).then(setBrands).catch(() => {
+      if (!request.signal.aborted) setBrandsUnavailable(true);
+    });
+    return () => request.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!search) return;
+    const request = new AbortController();
+    searchModels(search.query, request.signal).then((results) => {
+      if (request.signal.aborted) return;
+      setModels(results);
+      setStatus(results.length ? `${results.length} models found.` : 'No models returned. Try another brand or model.');
+    }).catch(() => {
+      if (!request.signal.aborted) setStatus('Could not reach the Phonebase API. Try searching again.');
+    });
+    return () => request.abort();
+  }, [search]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!query.trim()) return;
+    setModels([]);
+    setModel('');
+    setStatus('Searching for phone models…');
+    setSearch({ query: query.trim() });
+  }
+
+  return (
+    <section className="hero">
+      <div className="search-content">
+        <h1>Phonebase</h1>
+        <p>Find a phone and view its full specifications.</p>
+        <form className="search-form" onSubmit={submit}>
+          <label htmlFor="brand">Phone manufacturer or model</label>
+          <div className="controls">
+            <input id="brand" type="search" list="brands" value={query} required
+              placeholder="Search Phone Manufacturer …" onChange={(event) => {
+                setQuery(event.target.value);
+                setSearch(null);
+                setModels([]);
+                setModel('');
+                setStatus('');
+              }} />
+            <datalist id="brands">
+              {brands.map((brand) => <option key={brand} value={brand} />)}
+            </datalist>
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        {brandsUnavailable && <p>Brand suggestions are unavailable. You can still type a search.</p>}
+        <p role="status">{status}</p>
+        {models.length > 0 && (
+          <form className="search-form" onSubmit={(event) => {
+            event.preventDefault();
+            if (model) onView(model);
+          }}>
+            <label htmlFor="model">Select Phone Model</label>
+            <div className="controls">
+              <select id="model" value={model} onChange={(event) => setModel(event.target.value)} required>
+                <option value="">Select Phone Model</option>
+                {models.map(({ slug, title }) => <option key={slug} value={slug}>{title}</option>)}
+              </select>
+              <button disabled={!model}>View</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  );
 }
 
-function DeviceCard({
-  device, selected, limitReached, onToggle,
-}: {
-  device: Device;
-  selected: boolean;
-  limitReached: boolean;
-  onToggle: () => void;
-}) {
+function ShareLinks() {
+  const url = window.location.href;
+  const encoded = encodeURIComponent(url);
+  const [message, setMessage] = useState('');
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage('Link copied.');
+    } catch {
+      setMessage('Copy the address from your browser to share this phone.');
+    }
+  }
+
   return (
-    <article className="device-card" data-selected={selected}>
-      <div className={`device-art ${device.color}`} aria-hidden="true">
-        <div className="phone"><span /><span /></div>
+    <details className="share">
+      <summary>Share</summary>
+      <div>
+        <button type="button" onClick={copy}>Copy link</button>
+        <a href={`https://www.facebook.com/sharer/sharer.php?u=${encoded}`} target="_blank" rel="noreferrer">Facebook</a>
+        <a href={`https://twitter.com/intent/tweet?url=${encoded}`} target="_blank" rel="noreferrer">X / Twitter</a>
+        <a href={`https://api.whatsapp.com/send/?text=${encoded}`} target="_blank" rel="noreferrer">WhatsApp</a>
       </div>
-      <div className="device-body">
-        <p className="device-brand">{device.brand}</p>
-        <h3>{device.model}</h3>
-        <p className="device-summary">
-          {device.displayInches.toFixed(1)}″ {device.panel} · {device.storageGb} GB
-        </p>
-        <button
-          type="button"
-          className="select-device"
-          aria-label={`Compare ${deviceName(device)}`}
-          aria-pressed={selected}
-          disabled={limitReached && !selected}
-          onClick={onToggle}
-        >
-          <span aria-hidden="true">{selected ? '✓' : '+'}</span>
-          {selected ? 'Selected' : 'Compare'}
-        </button>
-      </div>
-    </article>
+      <p role="status">{message}</p>
+    </details>
+  );
+}
+
+function Specifications({ slug, onBack }: { slug: string; onBack: () => void }) {
+  const [spec, setSpec] = useState<SpecSheet | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+    loadSpec(slug, request.signal).then(setSpec).catch(() => {
+      if (!request.signal.aborted) setError(true);
+    });
+    return () => request.abort();
+  }, [slug, attempt]);
+
+  const groups = spec?.groups;
+  const capacities = [...(groups?.memory?.internal ?? '').matchAll(/\b(\d+\s*(?:GB|TB))(\s+RAM\b)?/gi)];
+  const ram = [...new Set(capacities.filter((match) => match[2]).map((match) => match[1]))];
+  const storage = [...new Set(capacities.filter((match) => !match[2]).map((match) => match[1]))];
+  const highlights = [
+    ['Processor', groups?.platform?.chipset || groups?.platform?.cpu],
+    ['RAM', ram.join(', ')],
+    ['Storage', storage.join(', ')],
+    ['Display', groups?.display?.size],
+    ['Camera', groups?.['main camera']?.quad || groups?.['main camera']?.triple ||
+      groups?.['main camera']?.dual || groups?.['main camera']?.single || groups?.['main camera']?.features],
+    ['Battery', groups?.battery?.type],
+  ];
+
+  return (
+    <section className="spec-sheet" aria-label="Phone specifications">
+      <button type="button" onClick={onBack}>Back to search</button>
+      {error ? (
+        <div role="alert">
+          <p>Phonebase could not load specifications for this model.</p>
+          <button type="button" onClick={() => { setError(false); setAttempt(attempt + 1); }}>Try again</button>
+        </div>
+      ) : !spec ? <p role="status">Loading specifications…</p> : (
+        <>
+          <h1>{spec.title}</h1>
+          <div className="overview">
+            {spec.image && (
+              <a href={spec.image} target="_blank" rel="noreferrer" aria-label={`Open larger image of ${spec.title}`}>
+                <img src={spec.image} alt={spec.title} />
+              </a>
+            )}
+            <dl className="highlights">
+              {highlights.map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value || 'Not listed'}</dd></div>
+              ))}
+            </dl>
+          </div>
+          <h2>{spec.title} – Specifications</h2>
+          {Object.entries(spec.groups).map(([name, rows], index) => (
+            <details className="spec-group" key={name} open={index === 0}>
+              <summary>{name}</summary>
+              <dl>
+                {Object.entries(rows).map(([label, value]) => (
+                  <div key={label}><dt>{label === 'empty' ? 'Additional details' : label.replaceAll('_', ' ')}</dt><dd>{value}</dd></div>
+                ))}
+              </dl>
+            </details>
+          ))}
+          <ShareLinks />
+        </>
+      )}
+    </section>
   );
 }
 
 function App() {
-  const [query, setQuery] = useState('');
-  const [brand, setBrand] = useState('');
-  const [selectedIds, setSelectedIds] = useState(initialSelection);
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const visibleDevices = devices.filter((device) => {
-    const searchable = `${deviceName(device)} ${device.panel} ${device.chipset}`.toLowerCase();
-    return (!brand || brand === device.brand) && terms.every((term) => searchable.includes(term));
-  });
-  const selectedDevices = selectedIds
-    .map((id) => devices.find((device) => device.id === id))
-    .filter((device) => device !== undefined);
-  const count = selectedDevices.length;
+  const [slug, setSlug] = useState(currentSlug);
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    if (selectedIds.length) {
-      url.searchParams.set('compare', selectedIds.join(','));
-    } else {
-      url.searchParams.delete('compare');
-    }
-    if (url.href !== window.location.href) {
-      window.history.replaceState(window.history.state, '', url);
-    }
-  }, [selectedIds]);
+    const onPopState = () => setSlug(currentSlug());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
-  function toggleDevice(id: string) {
-    setSelectedIds((current) => {
-      if (current.includes(id)) return current.filter((selected) => selected !== id);
-      if (current.length >= maxDevices) return current;
-      return [...current, id];
-    });
+  function navigate(next: string) {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('q', next);
+    else url.searchParams.delete('q');
+    window.history.pushState(null, '', url);
+    setSlug(next);
+    window.scrollTo(0, 0);
   }
 
   return (
     <>
-      <header className="site-header">
-        <div className="container header-content">
-          <strong>Phonebase<span>.</span></strong>
-          <a href="#comparison">Comparison</a>
-        </div>
-      </header>
       <main>
-        <section className="hero">
-          <div className="container">
-            <p className="eyebrow">Device specs · Sample catalog</p>
-            <h1>Compare phone specs<br className="wide-only" /> at a glance.</h1>
-            <p>Browse the catalog and pick up to three phones to compare displays, performance, cameras, and battery life.</p>
-          </div>
-        </section>
-        <div className="container workspace">
-          <section aria-labelledby="catalog-title">
-            <div className="section-heading">
-              <h2 id="catalog-title">Device catalog</h2>
-              <p role="status">{visibleDevices.length} {visibleDevices.length === 1 ? 'device' : 'devices'}</p>
-            </div>
-            <div className="filters">
-              <label>
-                <span>Search devices</span>
-                <input type="search" value={query} placeholder="Try a model, chipset, or OLED"
-                  onChange={(event) => setQuery(event.target.value)} />
-              </label>
-              <label>
-                <span>Brand</span>
-                <select value={brand} onChange={(event) => setBrand(event.target.value)}>
-                  <option value="">All brands</option>
-                  {brands.map((name) => <option key={name}>{name}</option>)}
-                </select>
-              </label>
-            </div>
-            {visibleDevices.length ? (
-              <div className="device-grid">
-                {visibleDevices.map((device) => (
-                  <DeviceCard key={device.id} device={device}
-                    selected={selectedIds.includes(device.id)}
-                    limitReached={count === maxDevices}
-                    onToggle={() => toggleDevice(device.id)} />
-                ))}
-              </div>
-            ) : (
-              <p className="empty">No devices match. Try a different search or brand.</p>
-            )}
-          </section>
-          <section id="comparison" aria-labelledby="comparison-title">
-            <div className="section-heading">
-              <h2 id="comparison-title">Comparison</h2>
-              {count > 0 && <button className="clear" onClick={() => setSelectedIds([])}>Clear selection</button>}
-            </div>
-            <p className="comparison-status" role="status">
-              {count} of {maxDevices} selected.
-              {count === maxDevices && ' Remove a device to add another.'}
-            </p>
-            {count === 0 ? (
-              <p className="empty">Select a device above to see its specs. Add more to compare them side by side.</p>
-            ) : (
-              <>
-                <ul className="selection-list" aria-label="Selected devices">
-                  {selectedDevices.map((device) => (
-                    <li key={device.id}>
-                      <button onClick={() => toggleDevice(device.id)} aria-label={`Remove ${deviceName(device)}`}>
-                        {deviceName(device)} <span aria-hidden="true">×</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <p className="share-note">Copy the page URL to share this selection.</p>
-                <div className="table-wrap" role="region" aria-label="Scrollable device specifications" tabIndex={0}>
-                  <table aria-label="Device specification comparison">
-                    <thead>
-                      <tr>
-                        <th scope="col">Specification</th>
-                        {selectedDevices.map((device) => <th scope="col" key={device.id}>{deviceName(device)}</th>)}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {specRows.map((spec) => (
-                        <tr key={spec.label}>
-                          <th scope="row">{spec.label}</th>
-                          {selectedDevices.map((device) => <td key={device.id}>{spec.value(device)}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
+        <div hidden={Boolean(slug)}><PhoneSearch onView={navigate} /></div>
+        {slug && <Specifications key={slug} slug={slug} onBack={() => navigate('')} />}
       </main>
-      <footer className="container">Phonebase · Fictional devices and specifications for demonstration.</footer>
+      <footer>© {new Date().getFullYear()} Phonebase</footer>
     </>
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode><App /></StrictMode>,
-);
+createRoot(document.getElementById('root')!).render(<App />);
