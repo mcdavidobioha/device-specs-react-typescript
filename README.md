@@ -17,6 +17,16 @@ npm ci
 npm run dev
 ```
 
+Open [http://localhost:5173](http://localhost:5173), or use the URL Vite prints.
+
+## Usage examples
+
+- **Find a phone by chipset:** Enter `Aster X2` in **Search devices** to find the Aster One Pro. Clear the search and select **Meridian** from **Brand** to see the Go and Trek.
+- **Compare two phones:** Clear the search, set **Brand** to **All brands**, then click **Compare** on the Aster One Pro and Luma Studio cards. In the comparison table, look at refresh rate (120 Hz vs. 144 Hz) and battery capacity (4,900 mAh vs. 5,100 mAh). You can add one more phone or use **Clear selection** to start over.
+- **Share a comparison:** Copy the address after selecting your phones. For example, [this local comparison URL](http://localhost:5173/?compare=aster-one-pro%2Cluma-studio#comparison) opens the same two devices side by side while the dev server is running. On a deployed copy, share the URL on that host.
+
+## Build for deployment
+
 Run `npm run build` to type-check and build the app. Publish `dist/` to a static host, or run `npm run preview` to check the build locally.
 
 The original [Phonebase PHP viewer and JSON API](https://github.com/mcdavidobioha/phonebase-device-specs-php) lives in its own repository.
