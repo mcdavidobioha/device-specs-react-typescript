@@ -30,7 +30,7 @@ function PhoneSearch({ onView }: { onView: (slug: string) => void }) {
       setModels(results);
       setStatus(results.length ? `${results.length} models found.` : 'No models returned. Try another brand or model.');
     }).catch(() => {
-      if (!request.signal.aborted) setStatus('Could not reach the Phonebase API. Try searching again.');
+      if (!request.signal.aborted) setStatus('Search is unavailable. Try again or include the manufacturer name.');
     });
     return () => request.abort();
   }, [search]);

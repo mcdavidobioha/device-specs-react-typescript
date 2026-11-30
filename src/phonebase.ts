@@ -5,22 +5,16 @@ export type SpecSheet = {
   groups: Record<string, Record<string, string>>;
 };
 
-const endpoint = import.meta.env.VITE_PHONEBASE_API_URL
-  || 'http://127.0.0.1:8000/core/controllers/lib/index.php';
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown) {
-  if (typeof value !== 'string') return '';
-  const template = document.createElement('template');
-  template.innerHTML = value.replace(/<br\s*\/?>/gi, '\n');
-  return template.content.textContent?.trim() ?? '';
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 async function request(name: 'brands' | 'query' | 'slug', value: string, signal: AbortSignal) {
-  const url = new URL(endpoint, window.location.href);
+  const url = new URL('/api', window.location.origin);
   url.searchParams.set(name, value);
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
